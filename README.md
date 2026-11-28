@@ -32,6 +32,23 @@ SRI is defense in depth. It does not replace vendor review, a restrictive Conten
 - Supports readable terminal output and machine-readable JSON.
 - CI-friendly exit codes.
 
+## Rust execution engine
+
+The TypeScript engine remains the default and preserves the existing AST-based JavaScript detection. An optional Rust engine is available through N-API-RS for directory traversal, HTML script discovery, remote-byte hashing, and HTML auto-fixing:
+
+```bash
+npm install
+npm run build
+
+node dist/index.js ./public --engine rust
+node dist/index.js ./public --engine rust --verify
+node dist/index.js ./public --engine rust --auto-fix
+```
+
+The Rust path continues to run the TypeScript AST pass over JavaScript files, preserving common statically resolvable dynamic-script detection. Auto-fix never overwrites an existing integrity attribute; it calculates a candidate SHA-384 digest from fetched bytes and modifies only HTML script tags whose integrity attribute is absent. Review changes before committing.
+
+The native verifier blocks literal private/reserved destinations and rejects hostnames when DNS lookup returns private/reserved addresses. DNS is checked before the HTTP request, but this is not a substitute for network-level egress isolation against DNS rebinding or hostile routing. Redirects are disabled in the native verifier.
+
 ## Requirements
 
 - Node.js **20.18.1 or newer**.
