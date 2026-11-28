@@ -40,7 +40,7 @@ function validTokens(integrity?: string): Array<{ algorithm: string; digest: str
     if (!match?.[1] || !match[2]) continue;
     const expected = match[1] === "256" ? 32 : match[1] === "384" ? 48 : 64;
     const decoded = Buffer.from(match[2], "base64");
-    if (decoded.length === expected && decoded.toString("base64") === match[2]) tokens.push({ algorithm: "sha" + match[1], digest: match[2] });
+    if (decoded.length === expected && decoded.toString("base64").replace(/=+$/, "") === match[2].replace(/=+$/, "")) tokens.push({ algorithm: "sha" + match[1], digest: match[2] });
   }
   return tokens;
 }
