@@ -83,3 +83,23 @@ test("returns an error for unsupported input files", async () => withProject(asy
   assert.equal(run.status, 2);
   assert.match(run.stderr, /Expected an HTML or JavaScript file/);
 }));
+
+test("reports malformed SRI digest metadata", async () => withProject(async root => {
+  await writeFile(path.join(root, "index.html"), '<script src="https://cdn.example.test/app.js" integrity="sha384-not-a-valid-digest"></script>');
+  const run = execute(root);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /INVALID INTEGRITY/);
+}));
+
+test("detects dynamic scripts inside inline HTML script blocks", async () => withProject(async root => {
+  await writeFile(path.join(root, "index.html"), [
+    '<html><body><script>',
+    'const remote = document.createElement("script");',
+    'remote.src = "https://cdn.example.test/inline.js";',
+    'document.head.appendChild(remote);',
+    '</script></body></html>'
+  ].join("\n"));
+  const run = execute(root);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /inline\.js/);
+}));
