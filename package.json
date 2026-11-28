@@ -16,12 +16,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "npm run build:native && npm run build:ts",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "test": "node --test",
     "check": "npm run build && npm test",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "build:native": "napi build --manifest-path native/Cargo.toml --platform --release --output-dir native --esm",
+    "build:ts": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "cheerio": "^1.1.2",
@@ -33,6 +35,19 @@
   "devDependencies": {
     "@types/node": "^22.18.6",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "@napi-rs/cli": "^3.0.0"
+  },
+  "napi": {
+    "name": "sri_native",
+    "packageName": "sri-native",
+    "triples": {
+      "additional": [
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin"
+      ]
+    }
   }
 }
