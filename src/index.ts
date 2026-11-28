@@ -195,7 +195,7 @@ async function assertPublicUrl(raw: string): Promise<URL> {
   const url = new URL(raw.startsWith("//") ? "https:" + raw : raw);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only HTTP(S) URLs can be verified.");
   if (url.username || url.password) throw new Error("URLs containing credentials are not allowed.");
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) throw new Error("Local network destinations are blocked.");
   if (isIP(host)) {
     if (isPrivateAddress(host)) throw new Error("Private or reserved IP destinations are blocked.");
