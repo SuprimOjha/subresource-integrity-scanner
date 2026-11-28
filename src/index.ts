@@ -306,8 +306,8 @@ async function scan(target: string, ignored: Set<string>, verify: boolean, timeo
 async function scanWithRust(target: string, ignored: Set<string>, verify: boolean, timeout: number, maxBytes: number, autoFix: boolean): Promise<ScanResult> {
   const native = getNativeEngine();
   const report = native.scanDirectory(path.resolve(target), [...ignored]);
-  const result: ScanResult = { filesScanned: report.filesScanned, scriptsFound: 0, findings: [], verifications: [], errors: [...report.errors] };
   const jsResult: ScanResult = { filesScanned: 0, scriptsFound: 0, findings: [], verifications: [], errors: [] };
+  const result: ScanResult = { filesScanned: report.filesScanned, scriptsFound: 0, findings: [], verifications: [], errors: [...report.errors] };
   const jsRefs = await collectReferences(report.javascriptFiles, jsResult);
   const htmlRefs: ScriptReference[] = report.references.map(ref => ({
     file: displayPath(ref.file), line: ref.line, src: ref.src,
@@ -315,6 +315,7 @@ async function scanWithRust(target: string, ignored: Set<string>, verify: boolea
   }));
   const refs = [...htmlRefs, ...jsRefs];
   result.errors.push(...jsResult.errors);
+  result.filesScanned += jsResult.filesScanned;
   result.scriptsFound = refs.length;
   for (const ref of refs) {
     if (!ref.integrity) result.findings.push({ ...ref, issue: "missing-integrity" });
@@ -340,9 +341,10 @@ async function scanWithRust(target: string, ignored: Set<string>, verify: boolea
       if (fixed.length) {
         const refreshed = native.scanDirectory(path.resolve(target), [...ignored]);
         const after = refreshed.references.map(ref => ({ file: displayPath(ref.file), line: ref.line, src: ref.src, ...(ref.integrity ? { integrity: ref.integrity } : {}), discoveredBy: "html" as const }));
-        result.findings = after.flatMap(ref => !ref.integrity ? [{ ...ref, issue: "missing-integrity" as const }] : !validTokens(ref.integrity).length ? [{ ...ref, issue: "invalid-integrity" as const }] : []);
-        result.filesScanned = refreshed.filesScanned;
-        result.scriptsFound = after.length + jsRefs.length;
+        const combinedAfter: ScriptReference[] = [...after, ...jsRefs];
+        result.findings = combinedAfter.flatMap(ref => !ref.integrity ? [{ ...ref, issue: "missing-integrity" as const }] : !validTokens(ref.integrity).length ? [{ ...ref, issue: "invalid-integrity" as const }] : []);
+        result.filesScanned = refreshed.filesScanned + jsResult.filesScanned;
+        result.scriptsFound = combinedAfter.length;
         result.errors.push(...refreshed.errors);
       }
     }
