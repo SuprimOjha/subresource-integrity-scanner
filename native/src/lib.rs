@@ -358,7 +358,9 @@ pub async fn verify_references(
                             if !value.split_whitespace().any(|token| valid_digest(token).is_some()) {
                                 has_invalid = true;
                             }
-                            if !integrity_matches(value, &hashes) {
+                            if value.split_whitespace().any(|token| valid_digest(token).is_some())
+                                && !integrity_matches(value, &hashes)
+                            {
                                 mismatches.push(format!("{}:{}", reference.file, reference.line));
                             }
                         }
