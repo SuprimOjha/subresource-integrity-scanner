@@ -304,7 +304,7 @@ async function scan(target: string, ignored: Set<string>, verify: boolean, timeo
 }
 
 async function scanWithRust(target: string, ignored: Set<string>, verify: boolean, timeout: number, maxBytes: number, autoFix: boolean): Promise<ScanResult> {
-  const native = getNativeEngine();
+  const native = await getNativeEngine();
   const report = native.scanDirectory(path.resolve(target), [...ignored]);
   const jsResult: ScanResult = { filesScanned: 0, scriptsFound: 0, findings: [], verifications: [], errors: [] };
   const result: ScanResult = { filesScanned: report.filesScanned, scriptsFound: 0, findings: [], verifications: [], errors: [...report.errors] };
