@@ -330,7 +330,9 @@ function printReport(result: ScanResult, target: string, verify: boolean): void 
     for (const error of result.errors) console.log("    " + pc.dim(error));
   }
   console.log("\n" + rule);
-  console.log("  Result          " + (result.findings.length || result.errors.length ? pc.red("FAIL") : pc.green("PASS")) + "\n");
+  const verificationFailed = result.verifications.some(item => item.status === "unverifiable");
+  const finalStatus = result.errors.length || verificationFailed ? pc.yellow("ERROR") : result.findings.length ? pc.red("FAIL") : pc.green("PASS");
+  console.log("  Result          " + finalStatus + "\n");
 }
 
 const program = new Command();
@@ -357,7 +359,7 @@ if (!Number.isInteger(timeout) || timeout < 1 || !Number.isInteger(maxBytes) || 
   try {
     const result = await scan(target, ignored, Boolean(options.verify), timeout, maxBytes);
     if (options.json) console.log(JSON.stringify(result, null, 2));
-    else if (options.quiet) console.log(result.findings.length || result.errors.length ? "FAIL" : "PASS");
+    else if (options.quiet) console.log(result.errors.length || result.verifications.some(item => item.status === "unverifiable") ? "ERROR" : result.findings.length ? "FAIL" : "PASS");
     else printReport(result, target, Boolean(options.verify));
     if (result.errors.length || result.verifications.some(item => item.status === "unverifiable")) process.exitCode = 2;
     else if (result.findings.length) process.exitCode = 1;
