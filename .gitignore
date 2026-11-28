@@ -4,3 +4,8 @@ coverage/
 .env
 *.log
 .DS_Store
+
+native/*.node
+native/index.js
+native/index.d.ts
+native/package.json
