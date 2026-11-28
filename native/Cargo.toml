@@ -21,4 +21,4 @@ tempfile = "3"
 url = "2"
 
 [build-dependencies]
-napi-build = "3"
+napi-build = "2"
