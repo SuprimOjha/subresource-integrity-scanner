@@ -25,10 +25,10 @@ A third-party script executes with the privileges of the page that includes it. 
 
 ## Quick Start
 
-Requires **Node.js 20+**.
+Requires **Node.js 20.18.1+**.
 
 ```bash
-npx subresource-integrity-scanner .
+npx github:SuprimOjha/subresource-integrity-scanner .
 ```
 
 Or install globally:
@@ -103,7 +103,7 @@ This makes the scanner suitable for CI:
 
 ```yaml
 - name: Audit third-party scripts
-  run: npx subresource-integrity-scanner ./public
+  run: npx github:SuprimOjha/subresource-integrity-scanner ./public
 ```
 
 ## What it checks — and what it doesn't
