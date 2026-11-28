@@ -14,7 +14,7 @@ import { isIP } from "node:net";
 type Issue = "missing-integrity" | "invalid-integrity" | "hash-mismatch";
 interface ScriptReference { file: string; line: number; src: string; integrity?: string; discoveredBy: "html" | "javascript"; }
 interface Finding extends ScriptReference { issue: Issue; }
-interface Verification { url: string; status: "match" | "mismatch" | "missing" | "unverifiable"; sha256?: string; sha384?: string; sha512?: string; message?: string; }
+interface Verification { url: string; status: "match" | "mismatch" | "missing" | "unverifiable"; sha256?: string; sha384?: string; sha512?: string; message?: string; mismatchedReferences?: string[]; }
 interface ScanResult { filesScanned: number; scriptsFound: number; findings: Finding[]; verifications: Verification[]; errors: string[]; }
 interface Options { ignore: string; verify?: boolean; timeout: string; maxBytes: string; json?: boolean; quiet?: boolean; }
 
@@ -194,7 +194,7 @@ async function assertPublicUrl(raw: string): Promise<URL> {
   const url = new URL(raw.startsWith("//") ? "https:" + raw : raw);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only HTTP(S) URLs can be verified.");
   if (url.username || url.password) throw new Error("URLs containing credentials are not allowed.");
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) throw new Error("Local network destinations are blocked.");
   if (isIP(host)) {
     if (isPrivateAddress(host)) throw new Error("Private or reserved IP destinations are blocked.");
@@ -258,14 +258,22 @@ async function verifyRemote(refs: ScriptReference[], timeout: number, maxBytes: 
       const missing = group.some(ref => !ref.integrity);
       const invalid = group.some(ref => Boolean(ref.integrity) && validTokens(ref.integrity).length === 0);
       const strength = { sha256: 1, sha384: 2, sha512: 3 } as const;
-      const strongest = declarations.reduce((level, token) => Math.max(level, strength[token.algorithm as keyof typeof strength]), 0);
-      const strongestTokens = declarations.filter(token => strength[token.algorithm as keyof typeof strength] === strongest);
-      const matches = strongestTokens.some(token => hashes[token.algorithm] === token.digest);
-      const status = matches ? "match" : declarations.length ? "mismatch" : "missing";
+      const mismatchedReferences = group.filter(ref => {
+        const tokens = validTokens(ref.integrity);
+        if (!tokens.length) return false;
+        const strongest = Math.max(...tokens.map(token => strength[token.algorithm as keyof typeof strength]));
+        return !tokens.filter(token => strength[token.algorithm as keyof typeof strength] === strongest)
+          .some(token => hashes[token.algorithm] === token.digest);
+      }).map(ref => ref.file + ":" + ref.line);
+      const allDeclaredMatch = declarations.length > 0 && mismatchedReferences.length === 0;
+      const status = mismatchedReferences.length ? "mismatch" : allDeclaredMatch && !missing && !invalid ? "match" : "missing";
       results.push({ url, status, ...hashes,
-        ...(!matches ? { message: missing ? "Downloaded; no integrity attribute is declared. Candidate hashes are shown."
+        ...(mismatchedReferences.length ? { mismatchedReferences } : {}),
+        ...(status !== "match" ? { message: mismatchedReferences.length
+          ? "One or more declared SRI digests do not match the downloaded bytes."
+          : missing ? "Downloaded; one or more script references have no integrity attribute. Candidate hashes are shown."
           : invalid ? "No valid SRI token is declared. Candidate hashes are shown."
-          : "Declared digest does not match downloaded bytes." } : {}) });
+          : "No usable SRI token is declared." } : {}) });
     } catch (error) {
       results.push({ url, status: "unverifiable", message: error instanceof Error ? error.message : String(error) });
     }
@@ -283,7 +291,9 @@ async function scan(target: string, ignored: Set<string>, verify: boolean, timeo
   if (verify) {
     result.verifications = await verifyRemote(refs, timeout, maxBytes);
     for (const item of result.verifications.filter(v => v.status === "mismatch")) {
-      for (const ref of refs.filter(r => (r.src.startsWith("//") ? "https:" + r.src : r.src) === item.url && r.integrity && validTokens(r.integrity).length)) {
+      const mismatches = new Set(item.mismatchedReferences ?? []);
+      for (const ref of refs.filter(r => (r.src.startsWith("//") ? "https:" + r.src : r.src) === item.url
+        && mismatches.has(r.file + ":" + r.line))) {
         result.findings.push({ ...ref, issue: "hash-mismatch" });
       }
     }
