@@ -21,7 +21,7 @@ interface ScanResult {
 
 const DEFAULT_IGNORES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".nuxt"]);
 const HTML_EXTENSIONS = new Set([".html", ".htm"]);
-const SRI_TOKEN = /^sha(256|384|512)-([A-Za-z0-9+/]+={0,2})(?:\\?.*)?$/;
+const SRI_TOKEN = /^sha(256|384|512)-([A-Za-z0-9+/]+={0,2})(?:\?.*)?$/;
 
 function isExternalScript(src: string): boolean {
   const value = src.trim();
