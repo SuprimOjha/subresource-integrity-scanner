@@ -21,7 +21,6 @@
     "dev": "tsx src/index.ts",
     "test": "node --test",
     "check": "npm run build && npm test",
-    "prepare": "npm run build",
     "build:native": "napi build --manifest-path native/Cargo.toml --platform --release --output-dir native --esm",
     "build:ts": "tsc -p tsconfig.json"
   },
