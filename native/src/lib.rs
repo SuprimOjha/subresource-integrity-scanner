@@ -274,6 +274,13 @@ async fn download_hashes(client: &Client, raw_url: &str, max_bytes: usize) -> Re
     if blocked_literal(&url) {
         return Err("Local/private IP destinations are blocked".into());
     }
+    let host = url.host_str().ok_or_else(|| "URL has no hostname".to_string())?;
+    let port = url.port_or_known_default().ok_or_else(|| "URL has no valid port".to_string())?;
+    let resolved = tokio::net::lookup_host((host, port)).await.map_err(|e| e.to_string())?;
+    let addresses: Vec<IpAddr> = resolved.map(|address| address.ip()).collect();
+    if addresses.is_empty() || addresses.iter().any(|ip| is_blocked_ip(*ip)) {
+        return Err("Hostname resolves to a private or reserved IP address; request blocked".into());
+    }
 
     let response = client.get(url).send().await.map_err(|e| e.to_string())?
         .error_for_status().map_err(|e| e.to_string())?;
