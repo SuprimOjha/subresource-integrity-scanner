@@ -143,11 +143,13 @@ async function collectReferences(files: string[], result: ScanResult): Promise<S
       continue;
     }
     const $ = load(source);
+    let searchFrom = 0;
     $("script[src]").each((_index, element) => {
       const src = $(element).attr("src")?.trim() ?? "";
       if (!isExternalUrl(src)) return;
       const tag = $.html(element) ?? "";
-      const offset = source.indexOf(tag);
+      const offset = source.indexOf(tag, searchFrom);
+      if (offset >= 0) searchFrom = offset + tag.length;
       const integrity = $(element).attr("integrity");
       refs.push({ file: display, line: offset >= 0 ? lineAt(source, offset) : 1, src,
         ...(integrity ? { integrity } : {}), discoveredBy: "html" });
@@ -166,7 +168,18 @@ async function collectReferences(files: string[], result: ScanResult): Promise<S
 }
 
 function isPrivateAddress(address: string): boolean {
-  if (address === "::1" || address === "::" || /^f[cd]/i.test(address) || /^fe[89ab]/i.test(address)) return true;
+  const normalized = address.toLowerCase();
+  if (normalized === "::1" || normalized === "::" || /^f[cd]/i.test(normalized) || /^fe[89ab]/i.test(normalized)) return true;
+  if (normalized.startsWith("::ffff:")) {
+    const mapped = normalized.slice(7);
+    if (isIP(mapped) === 4) return isPrivateAddress(mapped);
+    const hex = mapped.split(":");
+    if (hex.length === 2) {
+      const first = parseInt(hex[0]!, 16), second = parseInt(hex[1]!, 16);
+      return isPrivateAddress([first >> 8, first & 255, second >> 8, second & 255].join("."));
+    }
+  }
+  if (isIP(normalized) === 6 && (!/^2[0-9a-f]{3}:/i.test(normalized) || normalized.startsWith("2001:db8:"))) return true;
   if (address.includes(".")) {
     const p = address.split(".").map(Number);
     if (p.length !== 4 || p.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
@@ -244,8 +257,11 @@ async function verifyRemote(refs: ScriptReference[], timeout: number, maxBytes: 
       const declarations = group.flatMap(ref => validTokens(ref.integrity));
       const missing = group.some(ref => !ref.integrity);
       const invalid = group.some(ref => Boolean(ref.integrity) && validTokens(ref.integrity).length === 0);
-      const matches = declarations.some(token => hashes[token.algorithm] === token.digest);
-      const status = matches ? "match" : missing ? "missing" : invalid ? "missing" : "mismatch";
+      const strength = { sha256: 1, sha384: 2, sha512: 3 } as const;
+      const strongest = declarations.reduce((level, token) => Math.max(level, strength[token.algorithm as keyof typeof strength]), 0);
+      const strongestTokens = declarations.filter(token => strength[token.algorithm as keyof typeof strength] === strongest);
+      const matches = strongestTokens.some(token => hashes[token.algorithm] === token.digest);
+      const status = matches ? "match" : declarations.length ? "mismatch" : "missing";
       results.push({ url, status, ...hashes,
         ...(!matches ? { message: missing ? "Downloaded; no integrity attribute is declared. Candidate hashes are shown."
           : invalid ? "No valid SRI token is declared. Candidate hashes are shown."
