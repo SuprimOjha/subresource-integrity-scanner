@@ -33,7 +33,17 @@ function isExternalScript(src: string): boolean {
 
 function hasValidIntegrity(value: string | undefined): boolean {
   if (!value?.trim()) return false;
-  return value.trim().split(/\s+/).some((token) => SRI_TOKEN.test(token));
+  return value.trim().split(/\s+/).some((token) => {
+    const match = SRI_TOKEN.exec(token);
+    if (!match) return false;
+    const algorithm = match[1];
+    const digest = match[2];
+    if (!algorithm || !digest) return false;
+    const expectedBytes = algorithm === "256" ? 32 : algorithm === "384" ? 48 : 64;
+    const decoded = Buffer.from(digest, "base64");
+    // Reject malformed or truncated digests, not merely unknown algorithm labels.
+    return decoded.length === expectedBytes && decoded.toString("base64") === digest;
+  });
 }
 
 async function collectHtmlFiles(target: string, ignore: Set<string>): Promise<string[]> {
