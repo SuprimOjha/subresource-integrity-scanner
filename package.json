@@ -4,15 +4,22 @@
   "description": "Audit HTML entry points for third-party scripts missing Subresource Integrity.",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=20.0.0" },
-  "bin": { "sri-scan": "./dist/index.js" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "sri-scan": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node --test",
     "check": "npm run build && npm test",
     "prepare": "npm run build"
   },
@@ -24,7 +31,6 @@
   "devDependencies": {
     "@types/node": "^22.18.6",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "typescript": "^5.9.2"
   }
 }
