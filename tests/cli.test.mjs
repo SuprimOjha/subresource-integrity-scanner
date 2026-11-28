@@ -103,3 +103,11 @@ test("detects dynamic scripts inside inline HTML script blocks", async () => wit
   assert.equal(run.status, 1);
   assert.match(run.stdout, /inline\.js/);
 }));
+
+test("runs the Rust N-API engine for HTML scanning", async () => withProject(async root => {
+  await writeFile(path.join(root, "index.html"), '<script src="https://cdn.example.test/native.js"></script>');
+  const run = execute(root, "--engine", "rust");
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /MISSING INTEGRITY/);
+  assert.match(run.stdout, /native\\.js/);
+}));
