@@ -109,5 +109,5 @@ test("runs the Rust N-API engine for HTML scanning", async () => withProject(asy
   const run = execute(root, "--engine", "rust");
   assert.equal(run.status, 1);
   assert.match(run.stdout, /MISSING INTEGRITY/);
-  assert.match(run.stdout, /native\\.js/);
+  assert.match(run.stdout, /native\.js/);
 }));
