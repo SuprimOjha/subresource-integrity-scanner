@@ -20,7 +20,8 @@ test("passes local scripts and external scripts with an SRI token", async () => 
   const root = await mkdtemp(path.join(tmpdir(), "sri-scan-"));
   try {
     await mkdir(path.join(root, "nested"));
-    await writeFile(path.join(root, "nested", "index.htm"), '<script src="/local.js"></script><script src="https://cdn.example.test/app.js" integrity="sha384-YWJjZA=="></script>');
+    const digest = Buffer.alloc(48).toString("base64");
+    await writeFile(path.join(root, "nested", "index.htm"), `<script src="/local.js"></script><script src="https://cdn.example.test/app.js" integrity="sha384-${digest}"></script>`);
     const run = spawnSync(process.execPath, [cli, root, "--quiet"], { encoding: "utf8" });
     assert.equal(run.status, 0);
     assert.equal(run.stdout.trim(), "PASS");
