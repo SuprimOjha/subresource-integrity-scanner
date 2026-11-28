@@ -177,7 +177,7 @@ jobs:
         run: node dist/index.js ./public --verify
 ```
 
-For reproducible CI, commit your npm lockfile and use `npm ci`. Remote verification can fail when a CDN is unavailable, blocks CI traffic, or changes its response; treat those failures as actionable verification results.
+For reproducible CI, generate and commit a `package-lock.json` and then use `npm ci`; the current repository workflow uses `npm install` because a lockfile has not been committed yet. Remote verification can fail when a CDN is unavailable, blocks CI traffic, or changes its response; treat those failures as actionable verification results.
 
 ## Development
 
