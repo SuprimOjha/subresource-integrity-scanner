@@ -10,13 +10,14 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { isIP } from "node:net";
+import { getNativeEngine, type NativeReference } from "./native.js";
 
 type Issue = "missing-integrity" | "invalid-integrity" | "hash-mismatch";
 interface ScriptReference { file: string; line: number; src: string; integrity?: string; discoveredBy: "html" | "javascript"; }
 interface Finding extends ScriptReference { issue: Issue; }
 interface Verification { url: string; status: "match" | "mismatch" | "missing" | "unverifiable"; sha256?: string; sha384?: string; sha512?: string; message?: string; mismatchedReferences?: string[]; }
 interface ScanResult { filesScanned: number; scriptsFound: number; findings: Finding[]; verifications: Verification[]; errors: string[]; }
-interface Options { ignore: string; verify?: boolean; timeout: string; maxBytes: string; json?: boolean; quiet?: boolean; }
+interface Options { ignore: string; verify?: boolean; timeout: string; maxBytes: string; json?: boolean; quiet?: boolean; engine?: string; autoFix?: boolean; }
 
 const DEFAULT_IGNORES = [".git", "node_modules", "dist", "build", "coverage", ".next", ".nuxt"];
 const HTML_EXTENSIONS = new Set([".html", ".htm"]);
@@ -301,6 +302,54 @@ async function scan(target: string, ignored: Set<string>, verify: boolean, timeo
   }
   return result;
 }
+
+async function scanWithRust(target: string, ignored: Set<string>, verify: boolean, timeout: number, maxBytes: number, autoFix: boolean): Promise<ScanResult> {
+  const native = getNativeEngine();
+  const report = native.scanDirectory(path.resolve(target), [...ignored]);
+  const result: ScanResult = { filesScanned: report.filesScanned, scriptsFound: 0, findings: [], verifications: [], errors: [...report.errors] };
+  const jsResult: ScanResult = { filesScanned: 0, scriptsFound: 0, findings: [], verifications: [], errors: [] };
+  const jsRefs = await collectReferences(report.javascriptFiles, jsResult);
+  const htmlRefs: ScriptReference[] = report.references.map(ref => ({
+    file: displayPath(ref.file), line: ref.line, src: ref.src,
+    ...(ref.integrity ? { integrity: ref.integrity } : {}), discoveredBy: "html"
+  }));
+  const refs = [...htmlRefs, ...jsRefs];
+  result.errors.push(...jsResult.errors);
+  result.scriptsFound = refs.length;
+  for (const ref of refs) {
+    if (!ref.integrity) result.findings.push({ ...ref, issue: "missing-integrity" });
+    else if (!validTokens(ref.integrity).length) result.findings.push({ ...ref, issue: "invalid-integrity" });
+  }
+  const nativeRefs: NativeReference[] = refs.map(ref => ({
+    file: ref.file, line: ref.line, src: ref.src,
+    ...(ref.integrity ? { integrity: ref.integrity } : {}), discoveredBy: ref.discoveredBy
+  }));
+  if (verify || autoFix) {
+    result.verifications = await native.verifyReferences(nativeRefs, timeout, maxBytes);
+    for (const item of result.verifications.filter(v => v.status === "mismatch")) {
+      const bad = new Set(item.mismatchedReferences);
+      for (const ref of refs.filter(x => (x.src.startsWith("//") ? "https:" + x.src : x.src) === item.url && bad.has(x.file + ":" + x.line))) {
+        result.findings.push({ ...ref, issue: "hash-mismatch" });
+      }
+    }
+  }
+  if (autoFix) {
+    const missingHtml = nativeRefs.filter(ref => ref.discoveredBy === "html" && !ref.integrity);
+    if (missingHtml.length) {
+      const fixed = await native.applyHtmlFixes(missingHtml, timeout, maxBytes);
+      if (fixed.length) {
+        const refreshed = native.scanDirectory(path.resolve(target), [...ignored]);
+        const after = refreshed.references.map(ref => ({ file: displayPath(ref.file), line: ref.line, src: ref.src, ...(ref.integrity ? { integrity: ref.integrity } : {}), discoveredBy: "html" as const }));
+        result.findings = after.flatMap(ref => !ref.integrity ? [{ ...ref, issue: "missing-integrity" as const }] : !validTokens(ref.integrity).length ? [{ ...ref, issue: "invalid-integrity" as const }] : []);
+        result.filesScanned = refreshed.filesScanned;
+        result.scriptsFound = after.length + jsRefs.length;
+        result.errors.push(...refreshed.errors);
+      }
+    }
+  }
+  return result;
+}
+
 function printReport(result: ScanResult, target: string, verify: boolean): void {
   const rule = pc.dim("─".repeat(68));
   console.log("\n" + pc.bold(pc.cyan("  SRI SCANNER")) + pc.dim("  •  frontend supply-chain audit"));
@@ -345,7 +394,9 @@ program.name("sri-scan")
   .option("--timeout <ms>", "Per-request timeout in milliseconds", "10000")
   .option("--max-bytes <bytes>", "Maximum download size per remote script", "5242880")
   .option("--json", "Print machine-readable JSON")
-  .option("--quiet", "Only print final PASS or FAIL");
+  .option("--quiet", "Only print final PASS or FAIL")
+  .option("--engine <engine>", "Execution engine: typescript or rust", "typescript")
+  .option("--auto-fix", "Add remotely verified SHA-384 SRI to HTML tags missing integrity (Rust engine only)");
 program.showHelpAfterError().parse();
 const options = program.opts<Options>();
 const target = program.args[0] ?? ".";
@@ -357,7 +408,11 @@ if (!Number.isInteger(timeout) || timeout < 1 || !Number.isInteger(maxBytes) || 
   process.exitCode = 2;
 } else {
   try {
-    const result = await scan(target, ignored, Boolean(options.verify), timeout, maxBytes);
+    if (options.engine !== "typescript" && options.engine !== "rust") throw new Error("--engine must be typescript or rust.");
+    if (options.autoFix && options.engine !== "rust") throw new Error("--auto-fix requires --engine rust.");
+    const result = options.engine === "rust"
+      ? await scanWithRust(target, ignored, Boolean(options.verify), timeout, maxBytes, Boolean(options.autoFix))
+      : await scan(target, ignored, Boolean(options.verify), timeout, maxBytes);
     if (options.json) console.log(JSON.stringify(result, null, 2));
     else if (options.quiet) console.log(result.errors.length || result.verifications.some(item => item.status === "unverifiable") ? "ERROR" : result.findings.length ? "FAIL" : "PASS");
     else printReport(result, target, Boolean(options.verify));
